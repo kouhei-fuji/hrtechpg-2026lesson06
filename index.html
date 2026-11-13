@@ -1,0 +1,1178 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>データベースをさわってみよう</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --accent: #2563eb;
+      --accent-soft: #dbeafe;
+      --ok: #15803d;
+      --ok-soft: #dcfce7;
+      --warn: #b45309;
+      --warn-soft: #fef3c7;
+      --err: #b91c1c;
+      --err-soft: #fee2e2;
+      --editor: #f8fafc;
+      --th-bg: #f9fafb;
+      --row-alt: #fcfcfd;
+      --hover: #f9fafb;
+      --ok-text: #14532d;
+      --ng-text: #78350f;
+      --err-text: #7f1d1d;
+      --info-text: #1e3a8a;
+      --code-bg: #111827;
+      --code-border: #111827;
+      color-scheme: light;
+    }
+
+    /* OS がダークモードなら自動で切り替え。画面のボタンで選んだ場合は data-theme が優先 */
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0f172a;
+        --card: #1e293b;
+        --text: #e5e7eb;
+        --muted: #94a3b8;
+        --line: #334155;
+        --accent: #3b82f6;
+        --accent-soft: #1e3a5f;
+        --ok: #4ade80;
+        --ok-soft: #12361f;
+        --warn: #fbbf24;
+        --warn-soft: #3b2a0a;
+        --err: #f87171;
+        --err-soft: #3f1515;
+        --editor: #0b1220;
+        --th-bg: #172033;
+        --row-alt: #1b2638;
+        --hover: #273449;
+        --ok-text: #bbf7d0;
+        --ng-text: #fde68a;
+        --err-text: #fecaca;
+        --info-text: #bfdbfe;
+      --code-bg: #020617;
+      --code-border: #334155;
+        color-scheme: dark;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --line: #334155;
+      --accent: #3b82f6;
+      --accent-soft: #1e3a5f;
+      --ok: #4ade80;
+      --ok-soft: #12361f;
+      --warn: #fbbf24;
+      --warn-soft: #3b2a0a;
+      --err: #f87171;
+      --err-soft: #3f1515;
+      --editor: #0b1220;
+      --th-bg: #172033;
+      --row-alt: #1b2638;
+      --hover: #273449;
+      --ok-text: #bbf7d0;
+      --ng-text: #fde68a;
+      --err-text: #fecaca;
+      --info-text: #bfdbfe;
+      --code-bg: #020617;
+      --code-border: #334155;
+      color-scheme: dark;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+      font-size: 16px;
+      line-height: 1.6;
+    }
+
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 16px 40px; }
+
+    /* --- ヘッダー --- */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    header h1 { font-size: 1.4rem; margin: 0; flex: 1; min-width: 240px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: bold;
+    }
+    .pill.saved { background: var(--ok-soft); color: var(--ok); }
+    .pill.dirty { background: var(--warn-soft); color: var(--warn); }
+
+    button {
+      font: inherit;
+      font-weight: bold;
+      padding: 8px 16px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      background: var(--accent);
+      color: #fff;
+    }
+    button:hover { filter: brightness(1.08); }
+    button.sub { background: var(--card); color: var(--text); border-color: var(--line); }
+    button.sub:hover { background: var(--hover); filter: none; }
+    button.big { font-size: 1.05rem; padding: 10px 28px; }
+    button:disabled { opacity: 0.4; cursor: default; }
+
+    /* --- ステップ --- */
+    .steps { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .steps button {
+      background: var(--card);
+      color: var(--muted);
+      border-color: var(--line);
+      font-size: 0.85rem;
+      padding: 6px 12px;
+    }
+    .steps button.current { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .steps button.complete { color: var(--ok); border-color: var(--ok); }
+    .steps button.current.complete { color: #fff; }
+
+    /* --- レイアウト --- */
+    .main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 16px; align-items: start; }
+    @media (max-width: 960px) { .main { grid-template-columns: minmax(0, 1fr); } }
+
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+
+    /* --- ミッション --- */
+    .mission-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .mission-nav .no { color: var(--muted); font-size: 0.9rem; font-weight: bold; }
+    .mission-nav button { padding: 4px 12px; font-size: 0.85rem; }
+    .mission h2 { font-size: 1.35rem; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+    .mission h2 .check { color: var(--ok); font-size: 1rem; }
+    .mission .body { margin: 0 0 12px; }
+    .mission .body ol { margin: 6px 0; padding-left: 22px; }
+    .tools { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .tools button { font-size: 0.85rem; padding: 6px 12px; }
+    .reveal {
+      display: none;
+      color: var(--info-text);
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      font-size: 0.92rem;
+    }
+    .reveal.show { display: block; }
+    .reveal .copyrow { margin-top: 8px; }
+    .ask {
+      margin: 0 0 12px;
+      padding: 10px 14px;
+      border-left: 4px solid var(--accent);
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--info-text);
+      font-size: 0.95rem;
+    }
+    .ask:empty { display: none; }
+    .prep-copy { margin: 12px 0 4px; }
+    .reveal pre { margin: 6px 0 0; white-space: pre-wrap; font-size: 0.9rem; max-height: 280px; overflow-y: auto; }
+    .reveal .tabs { margin: 8px 0 0; }
+    .reveal pre.code {
+      margin: 8px 0 0;
+      padding: 12px 16px;
+      border: 1px solid var(--code-border);
+      border-radius: 8px;
+      background: var(--code-bg);
+      color: #e5e7eb;
+      font-size: 0.92rem;
+      line-height: 1.6;
+    }
+    .code-label { display: inline-block; margin-top: 10px; padding: 2px 10px; border-radius: 999px; background: var(--card); color: var(--text); font-size: 0.78rem; font-weight: bold; }
+    .tok-kw { color: #93c5fd; font-weight: bold; }
+    .tok-str { color: #fdba74; }
+    .tok-num { color: #c4b5fd; }
+    .tok-fn { color: #5eead4; }
+    .tok-cm { color: #94a3b8; font-style: italic; }
+    .reveal .orm-note { margin: 8px 0 0; font-size: 0.85rem; }
+    .reveal details { margin-top: 8px; font-size: 0.85rem; }
+    .reveal details summary { cursor: pointer; }
+    .reveal details pre { font-size: 0.8rem; word-break: break-all; }
+    code, pre, textarea { font-family: "Consolas", "Menlo", monospace; }
+
+    textarea {
+      width: 100%;
+      min-height: 130px;
+      resize: vertical;
+      padding: 14px;
+      border-radius: 12px;
+      border: 2px solid var(--line);
+      background: var(--editor);
+      color: var(--text);
+      font-size: 1.05rem;
+      line-height: 1.5;
+    }
+    textarea:focus { outline: none; border-color: var(--accent); }
+    .runrow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 12px 0 4px; }
+    .runrow .hint { color: var(--muted); font-size: 0.82rem; }
+
+    /* --- 結果 --- */
+    .feedback { margin-top: 16px; }
+    .msg { padding: 12px 16px; border-radius: 12px; margin-bottom: 12px; }
+    .msg .title { display: block; font-size: 1.05rem; margin-bottom: 2px; }
+    .msg.ok { background: var(--ok-soft); color: var(--ok-text); }
+    .msg.ng { background: var(--warn-soft); color: var(--ng-text); }
+    .msg.err { background: var(--err-soft); color: var(--err-text); }
+    .msg.info { background: var(--accent-soft); color: var(--info-text); }
+    .msg .raw { display: block; margin-top: 6px; font-size: 0.8rem; opacity: 0.8; }
+    .msg .next { margin-top: 10px; }
+
+    .result { overflow-x: auto; }
+    .result .caption { color: var(--muted); font-size: 0.85rem; margin-bottom: 4px; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+    th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; white-space: nowrap; }
+    th { background: var(--th-bg); font-weight: bold; vertical-align: bottom; }
+    th small { display: block; color: var(--muted); font-weight: normal; font-size: 0.75rem; }
+    td.null { color: var(--muted); font-style: italic; }
+    tbody tr:nth-child(even) td { background: var(--row-alt); }
+
+    /* --- データを見る --- */
+    .data h2 { font-size: 1.05rem; margin: 0 0 4px; }
+    .data p.note { color: var(--muted); font-size: 0.85rem; margin: 0 0 12px; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .tabs button {
+      background: var(--card);
+      color: var(--text);
+      border-color: var(--line);
+      font-size: 0.85rem;
+      padding: 5px 10px;
+    }
+    .tabs button.current { background: var(--text); color: var(--bg); border-color: var(--text); }
+    .tabs button small { font-weight: normal; opacity: 0.75; }
+    .data .result { max-height: 460px; overflow: auto; }
+    .data-foot { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+    .data-foot button { font-size: 0.85rem; padding: 6px 12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>データベースをさわってみよう</h1>
+      <button class="sub" id="themeBtn" title="画面の明るさを切り替える">🌙 ダーク</button>
+      <span class="pill saved" id="savePill">読み込み中…</span>
+      <button id="saveBtn">保存する</button>
+    </header>
+
+    <nav class="steps" id="steps"></nav>
+
+    <div class="main">
+      <section class="card mission" id="mission">
+        <div class="mission-nav">
+          <button class="sub" id="prevBtn">← 前へ</button>
+          <span class="no" id="missionNo"></span>
+          <button class="sub" id="nextBtn">次へ →</button>
+        </div>
+        <h2 id="missionTitle"></h2>
+        <div class="body" id="missionBody"></div>
+        <div class="ask" id="askBox"></div>
+        <div class="tools">
+          <button class="sub" id="hintBtn">ヒントを見る</button>
+          <button class="sub" id="aiBtn">うまくできない人はこちら</button>
+          <button class="sub" id="answerBtn">答えの例を見る</button>
+        </div>
+        <div class="reveal" id="hintBox"></div>
+        <div class="reveal" id="aiBox"></div>
+        <div class="reveal" id="answerBox"></div>
+
+        <textarea id="sql" spellcheck="false" placeholder="AI から引き出した SQL を、ここに貼って実行しよう"></textarea>
+        <div class="runrow">
+          <button class="big" id="runBtn">▶ 実行</button>
+          <button class="sub" id="observeBtn" hidden>確かめる</button>
+          <span class="hint" id="runHint">Ctrl + Enter（Mac は ⌘ + Enter）でも実行できます</span>
+        </div>
+
+        <div class="feedback" id="feedback"></div>
+      </section>
+
+      <aside class="card data">
+        <h2>データを見る</h2>
+        <p class="note">いま DB に入っているデータです。SQL を実行すると、ここも更新されます。</p>
+        <div class="tabs" id="tabs"></div>
+        <div class="result" id="dataView"></div>
+        <div class="data-foot">
+          <button class="sub" id="resetBtn">データを最初に戻す</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/sql.js@1.12.0/dist/sql-wasm.js"></script>
+  <script>
+    const DB_KEY = 'ai-driven-dev-lesson06-db';
+    const PROGRESS_KEY = 'ai-driven-dev-lesson06-progress-v2';
+    const THEME_KEY = 'ai-driven-dev-lesson06-theme';
+    const SEED_STUDENTS = 12;
+
+    // 学校のサンプルデータ。人物・パスワードはすべて架空。
+    const SEED_SQL = `
+CREATE TABLE clubs (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  room TEXT
+);
+INSERT INTO clubs (id, name, room) VALUES
+  (1, 'サッカー部', 'グラウンド'),
+  (2, '吹奏楽部', '音楽室'),
+  (3, '美術部', '美術室'),
+  (4, 'プログラミング部', 'PC 教室'),
+  (5, 'バスケットボール部', '体育館');
+
+CREATE TABLE students (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  grade INTEGER NOT NULL,
+  club_id INTEGER REFERENCES clubs(id)
+);
+INSERT INTO students (id, name, grade, club_id) VALUES
+  (1, '青木 ハルト', 1, 1),
+  (2, '石井 ユイ', 1, 2),
+  (3, '上田 ソウタ', 1, 4),
+  (4, '江口 ミオ', 1, NULL),
+  (5, '小野 リク', 2, 1),
+  (6, '加藤 アオイ', 2, 3),
+  (7, '木村 レン', 2, 4),
+  (8, '久保 ヒナ', 2, 2),
+  (9, '小林 ユウキ', 3, 5),
+  (10, '佐藤 メイ', 3, 3),
+  (11, '鈴木 カイ', 3, 4),
+  (12, '田中 サクラ', 3, 5);
+
+CREATE TABLE tests (
+  id INTEGER PRIMARY KEY,
+  student_id INTEGER NOT NULL REFERENCES students(id),
+  subject TEXT NOT NULL,
+  score INTEGER NOT NULL
+);
+INSERT INTO tests (student_id, subject, score) VALUES
+  (1, '国語', 72), (1, '数学', 65), (1, '英語', 80),
+  (2, '国語', 88), (2, '数学', 74), (2, '英語', 91),
+  (3, '国語', 61), (3, '数学', 95), (3, '英語', 70),
+  (4, '国語', 79), (4, '数学', 58), (4, '英語', 83),
+  (5, '国語', 55), (5, '数学', 70), (5, '英語', 62),
+  (6, '国語', 92), (6, '数学', 67), (6, '英語', 85),
+  (7, '国語', 68), (7, '数学', 89), (7, '英語', 77),
+  (8, '国語', 84), (8, '数学', 81), (8, '英語', 73),
+  (9, '国語', 66), (9, '数学', 78), (9, '英語', 69),
+  (10, '国語', 95), (10, '数学', 72), (10, '英語', 88),
+  (11, '国語', 70), (11, '数学', 98), (11, '英語', 90),
+  (12, '国語', 81), (12, '数学', 63), (12, '英語', 94);
+
+CREATE TABLE postal_codes (
+  code TEXT PRIMARY KEY,
+  prefecture TEXT NOT NULL,
+  city TEXT NOT NULL,
+  town TEXT NOT NULL
+);
+INSERT INTO postal_codes (code, prefecture, city, town) VALUES
+  ('1000001', '東京都', '千代田区', '千代田'),
+  ('0600001', '北海道', '札幌市中央区', '北一条西'),
+  ('5300001', '大阪府', '大阪市北区', '梅田'),
+  ('4200853', '静岡県', '静岡市葵区', '追手町');
+
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE,
+  password TEXT NOT NULL
+);
+INSERT INTO users (username, password) VALUES
+  ('haruto', 'soccer2010'),
+  ('yui', 'flute-love'),
+  ('sota', 'password123');
+`;
+
+    const TABLES = {
+      students: {
+        label: '生徒', cols: { id: '番号', name: '名前', grade: '学年', club_id: '部活の番号' },
+        note: 'id=番号、name=名前（例：青木 ハルト）、grade=学年（1〜3）、club_id=部活の番号（clubs の id とつながる。部活に入っていない人は NULL）',
+      },
+      clubs: {
+        label: '部活', cols: { id: '番号', name: '部活の名前', room: '活動場所' },
+        note: 'id=番号、name=部活の名前（例：サッカー部、プログラミング部）、room=活動場所',
+      },
+      tests: {
+        label: 'テスト', cols: { id: '番号', student_id: '生徒の番号', subject: '教科', score: '点数' },
+        note: 'id=番号、student_id=生徒の番号（students の id とつながる）、subject=教科（国語・数学・英語）、score=点数（0〜100）',
+      },
+      postal_codes: {
+        label: '郵便番号', cols: { code: '郵便番号', prefecture: '都道府県', city: '市区町村', town: '町域' },
+        note: 'code=郵便番号（ハイフンなしの文字。例：1000001）、prefecture=都道府県、city=市区町村、town=町域',
+      },
+      users: {
+        label: 'ユーザー', cols: { id: '番号', username: 'ユーザー名', password: 'パスワード' },
+        note: 'id=番号、username=ユーザー名、password=パスワード',
+      },
+    };
+
+    const STEPS = ['STEP 0 AI の準備', 'STEP 1 取り出す', 'STEP 2 計算させる', 'STEP 3 表をつなぐ', 'STEP 4 書きかえて残す', 'STEP 5 取り消す', 'おまけ'];
+
+    const count = (sql) => db.exec(sql)[0].values[0][0];
+
+    // check の種類
+    //   result:  解答例と実行結果を比べる（ordered なら並び順も比べる）
+    //   custom:  実行の前後で probe を測り、judge で判定する
+    //   observe: 「確かめる」ボタンで judge を呼ぶ（SQL を書かないミッション）
+    const MISSIONS = [
+      {
+        step: 0,
+        prep: true,
+        title: 'AI に、このデモのことを教えよう',
+        body: '<p>これから AI と一緒に SQL を書きます。でも AI は、このデモにどんな表やデータがあるかを知りません。最初に「前提情報」を送って、AI に練習相手になってもらおう。</p>'
+          + '<ol><li>下の「前提情報をコピー」を押す</li><li>AI（Copilot など）で<strong>新しい会話</strong>を始め、貼り付けて送る</li><li>AI が表の一覧を答えてくれたら、「AI が答えてくれた」を押す</li></ol>'
+          + '<p>このあとのミッションは、全部<strong>この会話の続き</strong>で AI に頼みます。会話を閉じないでね。</p>'
+          + '<div class="prep-copy"><button id="contextBtn">前提情報をコピー</button></div><div class="reveal" id="contextBox"></div>',
+        hint: 'AI が「準備OK」と言って、students・clubs・tests・postal_codes・users の 5 つの表を答えられたら成功です。答えられなかったら、もう一度貼り付けて送ってみよう。',
+        answer: '',
+        check: {
+          type: 'observe',
+          label: 'AI が答えてくれた',
+          judge: () => ({ status: 'ok', text: '準備完了！ ここからは、お題を<strong>自分の言葉で</strong> AI に頼んで、SQL を引き出そう。' }),
+        },
+      },
+      {
+        step: 1,
+        title: '生徒を全員表示しよう',
+        body: '<p>「生徒（students）」の表を、まるごと取り出してみよう。</p>',
+        hint: '<code>SELECT * FROM 表の名前;</code> と書きます。<code>*</code> は「全部の列」という意味です。',
+        answer: 'SELECT * FROM students;',
+        check: { type: 'result' },
+        okText: 'これが SELECT。DB からデータを取り出す、いちばん基本の命令です。',
+        orm: {
+          prisma: 'await prisma.student.findMany()',
+          drizzle: 'await db.select().from(students)',
+          prismaSql: 'SELECT `main`.`students`.`id`, `main`.`students`.`name`, `main`.`students`.`grade`, `main`.`students`.`club_id` FROM `main`.`students` WHERE 1=1 LIMIT ? OFFSET ?\n-- ? に入る値：-1, 0',
+          drizzleSql: 'select "id", "name", "grade", "club_id" from "students"',
+        },
+      },
+      {
+        step: 1,
+        title: '2年生の名前だけ表示しよう',
+        body: '<p>学年（<code>grade</code>）が 2 の生徒の、名前（<code>name</code>）だけを取り出そう。</p>',
+        hint: '<code>WHERE grade = 2</code> のように、WHERE で条件をつけます。',
+        answer: 'SELECT name FROM students WHERE grade = 2;',
+        check: { type: 'result' },
+        okText: 'WHERE を使うと、条件に合う行だけを取り出せます。',
+        orm: {
+          prisma: 'await prisma.student.findMany({\n  where: { grade: 2 },\n  select: { name: true },\n})',
+          drizzle: 'await db.select({ name: students.name })\n  .from(students)\n  .where(eq(students.grade, 2))',
+          prismaSql: 'SELECT `main`.`students`.`id`, `main`.`students`.`name` FROM `main`.`students` WHERE `main`.`students`.`grade` = ? LIMIT ? OFFSET ?\n-- ? に入る値：2, -1, 0',
+          drizzleSql: 'select "name" from "students" where "students"."grade" = ?\n-- ? に入る値：2',
+        },
+      },
+      {
+        step: 1,
+        title: '数学の点数が高い順に並べよう',
+        body: '<p>「テスト（tests）」の表から、教科（<code>subject</code>）が「数学」の行だけを、点数（<code>score</code>）が高い順に並べよう。</p>',
+        hint: "文字は <code>'数学'</code> のように半角の ' で囲みます。高い順は <code>ORDER BY score DESC</code> です。",
+        answer: "SELECT * FROM tests\nWHERE subject = '数学'\nORDER BY score DESC;",
+        check: { type: 'result', ordered: true, cols: ['score'] },
+        okText: 'ORDER BY で並べ替え。DESC は大きい順、ASC（または何も書かない）は小さい順です。',
+        orm: {
+          prisma: 'await prisma.test.findMany({\n  where: { subject: \'数学\' },\n  orderBy: { score: \'desc\' },\n})',
+          drizzle: 'await db.select()\n  .from(tests)\n  .where(eq(tests.subject, \'数学\'))\n  .orderBy(desc(tests.score))',
+          prismaSql: 'SELECT `main`.`tests`.`id`, `main`.`tests`.`student_id`, `main`.`tests`.`subject`, `main`.`tests`.`score` FROM `main`.`tests` WHERE `main`.`tests`.`subject` = ? ORDER BY `main`.`tests`.`score` DESC LIMIT ? OFFSET ?\n-- ? に入る値：\'数学\', -1, 0',
+          drizzleSql: 'select "id", "student_id", "subject", "score" from "tests" where "tests"."subject" = ? order by "tests"."score" desc\n-- ? に入る値：\'数学\'',
+        },
+      },
+      {
+        step: 2,
+        title: '生徒は全部で何人？',
+        body: '<p>自分で数えずに、DB に数えてもらおう。</p>',
+        hint: '<code>COUNT(*)</code> で行の数を数えられます。',
+        answer: 'SELECT COUNT(*) AS 人数 FROM students;',
+        check: { type: 'result' },
+        okText: 'DB は取り出すだけでなく、計算もしてくれます。',
+        orm: {
+          prisma: 'await prisma.student.count()',
+          drizzle: 'await db.select({ 人数: count() }).from(students)',
+          prismaSql: 'SELECT COUNT(*) AS `_count$_all` FROM (SELECT `main`.`students`.`id` FROM `main`.`students` WHERE 1=1 LIMIT ? OFFSET ?) AS `sub`\n-- ? に入る値：-1, 0',
+          drizzleSql: 'select count(*) from "students"',
+        },
+      },
+      {
+        step: 2,
+        title: '教科ごとの平均点を出そう',
+        body: '<p>国語・数学・英語、それぞれの平均点を出そう。</p>',
+        hint: '<code>AVG(score)</code> で平均、<code>GROUP BY subject</code> で教科ごとにまとめます。',
+        answer: 'SELECT subject, ROUND(AVG(score), 1) AS 平均点\nFROM tests\nGROUP BY subject;',
+        check: { type: 'result' },
+        okText: '36 行のデータから、一瞬で平均が出ました。データが何億件あっても、DB は同じように計算できます。',
+      },
+      {
+        step: 2,
+        title: '学年ごとの人数を数えよう',
+        body: '<p>1 年生・2 年生・3 年生が、それぞれ何人いるか数えよう。</p>',
+        hint: '<code>COUNT(*)</code> と <code>GROUP BY grade</code> を組み合わせます。',
+        answer: 'SELECT grade, COUNT(*) AS 人数\nFROM students\nGROUP BY grade;',
+        check: { type: 'result' },
+        okText: 'GROUP BY は「グループごとに計算する」ための命令です。',
+      },
+      {
+        step: 3,
+        title: '生徒の名前と部活の名前を並べよう',
+        body: '<p>生徒の表には、部活の<strong>番号</strong>（<code>club_id</code>）しか入っていません。部活の<strong>名前</strong>は「部活（clubs）」の表にあります。2 つの表をつないで、生徒の名前と部活の名前を並べよう。</p>',
+        hint: '<code>JOIN clubs ON students.club_id = clubs.id</code> で、番号が同じ行どうしをつなぎます。',
+        answer: 'SELECT students.name, clubs.name AS club\nFROM students\nJOIN clubs ON students.club_id = clubs.id;',
+        check: { type: 'result' },
+        okText: 'JOIN で 2 つの表がつながりました。<br>ところで、生徒は 12 人いるのに、結果は何行？ いなくなったのは誰？ なぜだろう？',
+      },
+      {
+        step: 3,
+        title: '部活ごとの数学の平均点を出そう',
+        body: '<p>どの部活が数学がいちばん得意？ 部活ごとの数学の平均点を、高い順に並べよう。</p>',
+        hint: 'テスト・生徒・部活の 3 つの表を JOIN でつなぎ、<code>WHERE</code> で数学だけにして、<code>GROUP BY</code> で部活ごとにまとめます。AI に聞いてもOK！',
+        answer: "SELECT clubs.name AS club, ROUND(AVG(tests.score), 1) AS 数学の平均\nFROM tests\nJOIN students ON tests.student_id = students.id\nJOIN clubs ON students.club_id = clubs.id\nWHERE tests.subject = '数学'\nGROUP BY clubs.name\nORDER BY 数学の平均 DESC;",
+        check: { type: 'result', ordered: true },
+        okText: '3 つの表をつないで計算できました。表を分けておいても、必要なときにつなげば答えが出せます。',
+      },
+      {
+        step: 4,
+        title: '転校生を 1 人追加しよう',
+        body: '<p>2 年生でプログラミング部（部活の番号 4）の転校生を、生徒の表に追加しよう。名前は自由に決めてOK（実在の人の名前は使わないでね）。</p>',
+        hint: "<code>INSERT INTO students (name, grade, club_id) VALUES ('名前', 2, 4);</code> の形です。",
+        answer: "INSERT INTO students (name, grade, club_id)\nVALUES ('中村 ツバサ', 2, 4);",
+        orm: {
+          prisma: 'await prisma.student.create({\n  data: { name: \'中村 ツバサ\', grade: 2, club_id: 4 },\n})',
+          drizzle: 'await db.insert(students)\n  .values({ name: \'中村 ツバサ\', grade: 2, club_id: 4 })',
+          prismaSql: 'INSERT INTO `main`.`students` (`name`, `grade`, `club_id`) VALUES (?,?,?) RETURNING `id` AS `id`, `name` AS `name`, `grade` AS `grade`, `club_id` AS `club_id`\n-- ? に入る値：\'中村 ツバサ\', 2, 4',
+          drizzleSql: 'insert into "students" ("id", "name", "grade", "club_id") values (null, ?, ?, ?)\n-- ? に入る値：\'中村 ツバサ\', 2, 4',
+        },
+        check: {
+          type: 'custom',
+          probe: () => count('SELECT COUNT(*) FROM students'),
+          judge: (before, after) => after > before
+            ? { status: 'ok', text: `生徒が ${after} 人になりました。右の「データを見る」でも確かめよう。` }
+            : { status: 'ng', text: '生徒の人数が増えていません。INSERT INTO students で追加しよう。' },
+        },
+      },
+      {
+        step: 4,
+        title: '保存しないで、再読み込みしてみよう',
+        aiPrompt: '「保存」を押さずにページを再読み込みしたら、追加したデータが消えました。なぜ消えたのか、中学生に分かるように説明してください。',
+        body: '<ol><li>「保存する」は<strong>押さずに</strong>、ブラウザを再読み込みする（F5、Mac は ⌘ + R）</li><li>このミッションに戻ってきたら「確かめる」を押す</li></ol>',
+        hint: '再読み込みしたあと、生徒は何人になっているでしょう？',
+        answer: '（SQL は書かなくてOK。再読み込みして「確かめる」を押そう）',
+        check: {
+          type: 'observe',
+          judge: () => {
+            const n = count('SELECT COUNT(*) FROM students');
+            return n === SEED_STUDENTS
+              ? { status: 'ok', text: `生徒は ${n} 人。追加した転校生が消えました！ 保存しないと、データはブラウザのメモリの上にあるだけなので、再読み込みで消えてしまいます。` }
+              : { status: 'ng', text: `生徒はまだ ${n} 人います。再読み込みしましたか？ 前に「保存する」を押していたら残ります。そのときは「データを最初に戻す」からやり直そう。` };
+          },
+        },
+      },
+      {
+        step: 4,
+        title: '今度は保存してから、再読み込みしよう',
+        aiPrompt: '「保存」を押してから再読み込みしたら、データが残りました。「保存」で何が起きたのか、中学生に分かるように説明してください。',
+        body: '<ol><li>もう一度、転校生を追加する</li><li>上の「保存する」を押す</li><li>ブラウザを再読み込みする</li><li>このミッションに戻ってきたら「確かめる」を押す</li></ol>',
+        hint: '保存すると、データはブラウザの中のファイルのような場所に書きこまれます。',
+        answer: "INSERT INTO students (name, grade, club_id)\nVALUES ('中村 ツバサ', 2, 4);\n-- 実行したら「保存する」→ 再読み込み → 「確かめる」",
+        check: {
+          type: 'observe',
+          judge: () => {
+            const n = count('SELECT COUNT(*) FROM students');
+            if (n > SEED_STUDENTS && !dirty) {
+              return { status: 'ok', text: `生徒は ${n} 人。再読み込みしても残っています！ これが<strong>永続化</strong>。データを「消えない場所」にしまうことです。` };
+            }
+            if (n > SEED_STUDENTS) {
+              return { status: 'ng', text: 'まだ保存していない変更があります。「保存する」を押してから再読み込みしよう。' };
+            }
+            return { status: 'ng', text: `生徒は ${n} 人です。転校生を追加して「保存する」を押してから、再読み込みしよう。` };
+          },
+        },
+      },
+      {
+        step: 4,
+        title: '江口 ミオさんが美術部に入部した',
+        body: '<p>部活に入っていなかった「江口 ミオ」さんが、美術部（部活の番号 3）に入りました。生徒の表を書きかえよう。</p><p><strong>注意：</strong> WHERE を書き忘れると、全員が美術部になってしまいます！</p>',
+        hint: "<code>UPDATE students SET club_id = 3 WHERE name = '江口 ミオ';</code> の形です。",
+        answer: "UPDATE students SET club_id = 3\nWHERE name = '江口 ミオ';",
+        check: {
+          type: 'custom',
+          probe: () => null,
+          judge: () => {
+            const mio = db.exec("SELECT club_id FROM students WHERE name = '江口 ミオ'")[0]?.values[0][0];
+            const art = count('SELECT COUNT(*) FROM students WHERE club_id = 3');
+            if (art > 4) return { status: 'ng', text: `美術部が ${art} 人になってしまいました。WHERE を忘れたかも？「データを最初に戻す」で戻せます。` };
+            if (mio === 3) return { status: 'ok', text: 'UPDATE で書きかえられました。STEP 3 の「生徒の名前と部活の名前」の SQL をもう一度実行すると、結果はどう変わるかな？' };
+            return { status: 'ng', text: '江口 ミオさんの部活の番号が 3 になっていません。名前の書き方（空白も）を確かめよう。' };
+          },
+        },
+      },
+      {
+        step: 5,
+        title: 'まちがえた！をなかったことにしよう',
+        body: '<p>トランザクションを使うと、途中までの変更を取り消せます。<strong>3 回に分けて</strong>実行しよう。</p><ol><li><code>BEGIN;</code> と、全員の数学を 0 点にする UPDATE を実行</li><li><code>SELECT</code> で、数学が 0 点になったことを確かめる</li><li><code>ROLLBACK;</code> だけを実行して取り消す</li></ol>',
+        hint: '1 回目：<code>BEGIN; UPDATE tests SET score = 0 WHERE subject = \'数学\';</code><br>2 回目：<code>SELECT * FROM tests WHERE subject = \'数学\';</code><br>3 回目：<code>ROLLBACK;</code>',
+        answer: "-- 1 回目\nBEGIN;\nUPDATE tests SET score = 0 WHERE subject = '数学';\n\n-- 2 回目\nSELECT * FROM tests WHERE subject = '数学';\n\n-- 3 回目\nROLLBACK;",
+        check: {
+          type: 'custom',
+          probe: () => null,
+          judge: (_b, _a, ctx) => {
+            const zero = count("SELECT COUNT(*) FROM tests WHERE subject = '数学' AND score = 0");
+            if (inTransaction) {
+              return zero > 0
+                ? { status: 'info', text: `数学が 0 点の人が ${zero} 人。まだ取り消せる状態です。確かめたら、<code>ROLLBACK;</code> だけを実行しよう。` }
+                : { status: 'info', text: 'トランザクションが始まりました。数学を 0 点にする UPDATE を実行しよう。' };
+            }
+            if (ctx.rolledBack && zero === 0) return { status: 'ok', text: '点数が元に戻りました！ BEGIN から ROLLBACK までの変更が、まるごと取り消されました。お金のやりとりのように「途中で失敗したら全部やり直したい」処理で使われます。' };
+            if (zero > 0) return { status: 'ng', text: 'BEGIN をせずに書きかえてしまったかも。「データを最初に戻す」で戻してから、BEGIN; から始めよう。' };
+            return { status: 'info', text: 'まずは BEGIN; と UPDATE を実行しよう。' };
+          },
+        },
+      },
+      {
+        step: 6,
+        title: '郵便番号 100-0001 の住所を調べよう',
+        body: '<p>第5回の API デモでは、郵便番号を送ると住所が返ってきました。その裏側でやっていることを、自分でやってみよう。「郵便番号（postal_codes）」の表の <code>code</code> には、ハイフンなしの文字で入っています。</p>',
+        hint: "<code>WHERE code = '1000001'</code> で探します。",
+        answer: "SELECT * FROM postal_codes WHERE code = '1000001';",
+        check: { type: 'result', cols: ['prefecture', 'city', 'town'] },
+        okText: 'API の裏側では、こんなふうに DB へ問い合わせています。本物の API では <code>WHERE code = ?</code> のように <code>?</code>（プレースホルダ）で値を渡します。ORM を使うと、この形に自動でしてくれます。なぜ <code>?</code> なのかは第8回で。',
+        orm: {
+          prisma: 'await prisma.postalCode.findUnique({\n  where: { code: \'1000001\' },\n})',
+          drizzle: 'await db.select()\n  .from(postal_codes)\n  .where(eq(postal_codes.code, \'1000001\'))',
+          prismaSql: 'SELECT `main`.`postal_codes`.`code`, `main`.`postal_codes`.`prefecture`, `main`.`postal_codes`.`city`, `main`.`postal_codes`.`town` FROM `main`.`postal_codes` WHERE (`main`.`postal_codes`.`code` = ? AND 1=1) LIMIT ? OFFSET ?\n-- ? に入る値：\'1000001\', 1, 0',
+          drizzleSql: 'select "code", "prefecture", "city", "town" from "postal_codes" where "postal_codes"."code" = ?\n-- ? に入る値：\'1000001\'',
+        },
+      },
+      {
+        step: 6,
+        title: 'ユーザーの表を見てみよう',
+        body: '<p>「ユーザー（users）」はログイン用の表です。中身を全部見て、何が問題か考えよう。</p>',
+        hint: 'STEP 1 と同じく <code>SELECT * FROM users;</code> です。',
+        answer: 'SELECT * FROM users;',
+        check: { type: 'result' },
+        okText: 'パスワードがそのまま見えています！ この表が流出したら、全員のパスワードがばれてしまいます。安全な保存のしかたは第7回で。',
+      },
+    ];
+
+    let SQL = null;
+    let db = null;
+    let dirty = false;
+    let inTransaction = false;
+    let current = 0;
+    let done = new Set();
+    let currentTable = 'students';
+    let rolledBackInMission = false;
+
+    const $ = (id) => document.getElementById(id);
+
+    function escapeHtml(v) {
+      return String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // --- 保存まわり（localStorage が使えない環境でも動くように try で囲む） ---
+    function storageGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
+    function storageSet(key, value) { try { localStorage.setItem(key, value); return true; } catch { return false; } }
+    function storageRemove(key) { try { localStorage.removeItem(key); } catch { /* 無視 */ } }
+
+    function toBase64(bytes) {
+      let s = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      return btoa(s);
+    }
+    function fromBase64(b64) {
+      const s = atob(b64);
+      const bytes = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
+      return bytes;
+    }
+
+    function freshDb() {
+      const d = new SQL.Database();
+      d.exec(SEED_SQL);
+      return d;
+    }
+
+    function saveProgress() {
+      storageSet(PROGRESS_KEY, JSON.stringify({ current, done: [...done] }));
+    }
+
+    function loadProgress() {
+      try {
+        const p = JSON.parse(storageGet(PROGRESS_KEY) || 'null');
+        if (p && Number.isInteger(p.current) && p.current >= 0 && p.current < MISSIONS.length) current = p.current;
+        if (p && Array.isArray(p.done)) done = new Set(p.done.filter((i) => Number.isInteger(i)));
+      } catch { /* 進み具合が読めなければ最初から */ }
+    }
+
+    function setDirty(value) {
+      dirty = value;
+      const pill = $('savePill');
+      pill.className = 'pill ' + (dirty ? 'dirty' : 'saved');
+      pill.textContent = dirty ? '● 保存していない変更があります' : '● 保存ずみ';
+    }
+
+    function save() {
+      if (inTransaction) {
+        showMsg('info', 'トランザクションの途中です', '<code>COMMIT;</code> か <code>ROLLBACK;</code> をしてから保存しよう。');
+        return;
+      }
+      if (storageSet(DB_KEY, toBase64(db.export()))) {
+        setDirty(false);
+        showMsg('ok', '保存しました', '再読み込みしても、いまのデータが残ります。');
+      } else {
+        showMsg('err', '保存できませんでした', 'シークレットウィンドウで開いているか、ブラウザの設定で保存が禁止されているかもしれません。');
+      }
+    }
+
+    function resetData() {
+      storageRemove(DB_KEY);
+      db.close();
+      db = freshDb();
+      inTransaction = false;
+      setDirty(false);
+      renderData();
+      showMsg('info', 'データを最初に戻しました', '追加・変更したデータは消えて、最初の状態に戻りました。');
+    }
+
+    // --- 表示 ---
+    function colLabel(table, col) {
+      if (table && TABLES[table]?.cols[col]) return TABLES[table].cols[col];
+      for (const t of Object.values(TABLES)) if (t.cols[col]) return t.cols[col];
+      return '';
+    }
+
+    function renderTable(res, table) {
+      const head = res.columns.map((c) => {
+        const label = colLabel(table, c);
+        return `<th>${escapeHtml(c)}${label ? `<small>${escapeHtml(label)}</small>` : ''}</th>`;
+      }).join('');
+      const body = res.values.map((row) =>
+        `<tr>${row.map((v) => v === null ? '<td class="null">（なし）</td>' : `<td>${escapeHtml(v)}</td>`).join('')}</tr>`
+      ).join('');
+      return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+    }
+
+    function renderData() {
+      const names = Object.keys(TABLES);
+      $('tabs').innerHTML = names.map((n) =>
+        `<button class="${n === currentTable ? 'current' : ''}" data-table="${n}">${escapeHtml(TABLES[n].label)} <small>${n}</small></button>`
+      ).join('');
+      $('tabs').querySelectorAll('[data-table]').forEach((b) => b.addEventListener('click', () => {
+        currentTable = b.dataset.table;
+        renderData();
+      }));
+      const res = db.exec(`SELECT * FROM ${currentTable}`)[0];
+      if (!res) {
+        $('dataView').innerHTML = '<p class="note">この表は空っぽです。</p>';
+        return;
+      }
+      $('dataView').innerHTML = `<div class="caption">${res.values.length} 行</div>` + renderTable(res, currentTable);
+    }
+
+    function renderSteps() {
+      $('steps').innerHTML = STEPS.map((label, si) => {
+        const idx = MISSIONS.map((m, i) => (m.step === si ? i : -1)).filter((i) => i >= 0);
+        const finished = idx.filter((i) => done.has(i)).length;
+        const cls = [MISSIONS[current].step === si ? 'current' : '', finished === idx.length ? 'complete' : ''].join(' ');
+        return `<button class="${cls}" data-step="${si}">${finished === idx.length ? '✓ ' : ''}${escapeHtml(label)}（${finished}/${idx.length}）</button>`;
+      }).join('');
+      $('steps').querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => {
+        const si = Number(b.dataset.step);
+        const idx = MISSIONS.map((m, i) => (m.step === si ? i : -1)).filter((i) => i >= 0);
+        goTo(idx.find((i) => !done.has(i)) ?? idx[0]);
+      }));
+    }
+
+    function renderMission() {
+      const m = MISSIONS[current];
+      $('missionNo').textContent = m.prep ? '準備' : `ミッション ${current} / ${MISSIONS.length - 1}`;
+      $('missionTitle').innerHTML = `${escapeHtml(m.title)}${done.has(current) ? '<span class="check">✓ クリア</span>' : ''}`;
+      $('missionBody').innerHTML = m.body;
+      $('hintBox').innerHTML = `<strong>ヒント：</strong>${m.hint}`;
+      renderAnswer('sql');
+      ['hintBox', 'aiBox', 'answerBox'].forEach((id) => $(id).classList.remove('show'));
+      $('askBox').innerHTML = m.prep ? '' : (m.check.type === 'observe'
+        ? 'わからないことがあったら、STEP 0 で準備した AI の会話で聞いてみよう。'
+        : '<strong>STEP 0 で準備した AI の会話</strong>で、このお題を<strong>自分の言葉で</strong>頼んでみよう。返ってきた SQL をここに貼って実行！');
+      $('aiBtn').hidden = !!m.prep;
+      $('answerBtn').hidden = !!m.prep;
+      $('sql').hidden = !!m.prep;
+      $('runBtn').hidden = !!m.prep;
+      $('runHint').hidden = !!m.prep;
+      $('observeBtn').textContent = m.check.label ?? '確かめる';
+      $('observeBtn').className = m.prep ? 'big' : 'sub';
+      if (m.prep) $('contextBtn').addEventListener('click', copyContext);
+      $('prevBtn').disabled = current === 0;
+      $('nextBtn').disabled = current === MISSIONS.length - 1;
+      $('observeBtn').hidden = m.check.type !== 'observe';
+      $('feedback').innerHTML = '';
+      renderSteps();
+    }
+
+    const ANSWER_TABS = { sql: 'SQL', prisma: 'Prisma', drizzle: 'Drizzle' };
+    const CODE_LABELS = { sql: 'SQL', prisma: 'Prisma のコード（JavaScript）', drizzle: 'Drizzle のコード（JavaScript）' };
+
+    const SQL_KEYWORDS = new Set(['select', 'from', 'where', 'order', 'by', 'desc', 'asc', 'insert', 'into', 'values',
+      'update', 'set', 'delete', 'join', 'left', 'on', 'as', 'group', 'and', 'or', 'not', 'null', 'is', 'limit', 'offset',
+      'returning', 'begin', 'commit', 'rollback', 'count', 'avg', 'sum', 'max', 'min', 'round']);
+    const JS_KEYWORDS = new Set(['await', 'const', 'let', 'true', 'false', 'null']);
+
+    // 学生がコードと説明文を見分けやすいよう、答えのコードだけ簡単に色分けする
+    function highlight(code, lang) {
+      const re = /(--[^\n]*|\/\/[^\n]*)|('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`[^`]*`)|\b(\d+(?:\.\d+)?)\b|([A-Za-z_][A-Za-z0-9_$]*)(\s*\()?/g;
+      let out = '';
+      let last = 0;
+      for (const m of code.matchAll(re)) {
+        out += escapeHtml(code.slice(last, m.index));
+        last = m.index + m[0].length;
+        const [all, comment, str, num, word, call] = m;
+        if (comment) out += `<span class="tok-cm">${escapeHtml(comment)}</span>`;
+        // SQL の "…" と `…` は表や列の名前なので、文字列の色にしない
+        else if (str) out += lang === 'sql' && str[0] !== "'"
+          ? escapeHtml(str)
+          : `<span class="tok-str">${escapeHtml(str)}</span>`;
+        else if (num) out += `<span class="tok-num">${num}</span>`;
+        else {
+          const lower = word.toLowerCase();
+          if (lang === 'sql' && SQL_KEYWORDS.has(lower)) out += `<span class="tok-kw">${escapeHtml(word)}</span>${escapeHtml(call ?? '')}`;
+          else if (lang === 'js' && JS_KEYWORDS.has(word)) out += `<span class="tok-kw">${word}</span>${escapeHtml(call ?? '')}`;
+          else if (lang === 'js' && call) out += `<span class="tok-fn">${escapeHtml(word)}</span>${escapeHtml(call)}`;
+          else out += escapeHtml(all);
+        }
+      }
+      return out + escapeHtml(code.slice(last));
+    }
+
+    function codeBlock(code, lang, label) {
+      return `${label ? `<span class="code-label">${label}</span>` : ''}<pre class="code">${highlight(code, lang)}</pre>`;
+    }
+
+    // ORM の見本と「送った SQL」は、orm-check/ で実際に実行して確かめたもの。書きかえたら orm-check を実行し直す。
+    function renderAnswer(tab) {
+      const m = MISSIONS[current];
+      if (!m.orm) {
+        $('answerBox').innerHTML = `<strong>答えの例：</strong>${codeBlock(m.answer, 'sql')}`;
+        return;
+      }
+      const tabs = Object.entries(ANSWER_TABS).map(([key, label]) =>
+        `<button type="button" data-tab="${key}" class="${key === tab ? 'current' : ''}">${label}</button>`).join('');
+      let body;
+      if (tab === 'sql') {
+        body = `${codeBlock(m.answer, 'sql', CODE_LABELS.sql)}
+          <p class="orm-note">アプリのプログラムからは、<strong>ORM</strong>（SQL を代わりに書いてくれる翻訳係）を通して DB を使うことが多いです。Prisma と Drizzle のタブで、同じことを ORM で書いた例を見てみよう。</p>`;
+      } else {
+        const sent = m.orm[tab + 'Sql'];
+        body = `${codeBlock(m.orm[tab], 'js', CODE_LABELS[tab])}
+          <p class="orm-note">SQL のどの部分が、ここのどこに書かれているか探してみよう。ORM によって書き方が違います。</p>
+          <details><summary>この ORM が DB に送った SQL を見る</summary>
+            <p class="orm-note">ORM も最後は SQL を作って DB に送っています。細かいところは気にせず、SELECT・FROM・WHERE などの見覚えのある言葉を探そう。<code>?</code> には、下の行の値があとから入ります。</p>
+            ${codeBlock(sent, 'sql')}
+          </details>`;
+      }
+      $('answerBox').innerHTML = `<strong>答えの例：</strong><div class="tabs">${tabs}</div>${body}`;
+      $('answerBox').querySelectorAll('[data-tab]').forEach((b) =>
+        b.addEventListener('click', () => renderAnswer(b.dataset.tab)));
+    }
+
+    function showOrm() {
+      renderAnswer('prisma');
+      $('answerBox').classList.add('show');
+      $('answerBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function goTo(i) {
+      current = i;
+      rolledBackInMission = false;
+      $('sql').value = '';
+      saveProgress();
+      renderMission();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function showMsg(kind, title, text, extra = '') {
+      $('feedback').innerHTML = `<div class="msg ${kind}"><strong class="title">${escapeHtml(title)}</strong>${text}${extra}</div>`;
+    }
+
+    function nextButton() {
+      return current < MISSIONS.length - 1
+        ? '<div class="next"><button id="goNext">次のミッションへ →</button></div>'
+        : '<div class="next">全部のミッションをクリアしました！ おつかれさま！</div>';
+    }
+
+    function markDone() {
+      done.add(current);
+      saveProgress();
+      renderSteps();
+      $('missionTitle').innerHTML = `${escapeHtml(MISSIONS[current].title)}<span class="check">✓ クリア</span>`;
+    }
+
+    function wireNext() {
+      $('goNext')?.addEventListener('click', () => goTo(current + 1));
+    }
+
+    // --- 答え合わせ ---
+    function norm(v) {
+      if (typeof v === 'number') return String(Math.round(v * 10) / 10);
+      return v === null ? 'NULL' : String(v);
+    }
+
+    // 列の名前や順番・余分な列は問わず、解答例の必須列（cols 省略時は全列）と「同じ値の並び」を持つ列が結果にあれば正解とする
+    function sameResult(user, answer, ordered, cols) {
+      if (!user || !answer) return !user && !answer;
+      if (user.values.length !== answer.values.length) return false;
+      const column = (res, i) => {
+        const vals = res.values.map((r) => norm(r[i]));
+        return (ordered ? vals : vals.sort()).join('\u0001');
+      };
+      const userCols = user.columns.map((_, i) => column(user, i));
+      const required = answer.columns.map((c, i) => i).filter((i) => !cols || cols.includes(answer.columns[i]));
+      return required.every((i) => userCols.includes(column(answer, i)));
+    }
+
+    function friendlyError(message, sql) {
+      let m;
+      let text;
+      if ((m = message.match(/no such table: (\S+)/))) {
+        text = `「${escapeHtml(m[1])}」という名前の表はありません。右の「データを見る」で表の名前（英語）を確かめよう。`;
+      } else if ((m = message.match(/no such column: (\S+)/))) {
+        text = `「${escapeHtml(m[1])}」という列はありません。列の名前をまちがえていないか、文字を <code>'...'</code> で囲み忘れていないか確かめよう。`;
+      } else if (/syntax error|incomplete input/.test(message)) {
+        text = 'SQL の書き方にまちがいがあります。カンマ（,）・かっこ・クォート（\'）・セミコロン（;）を確かめよう。';
+      } else if ((m = message.match(/NOT NULL constraint failed: \w+\.(\w+)/))) {
+        text = `「${escapeHtml(m[1])}」は空にできない列です。値を入れよう。`;
+      } else if (/UNIQUE constraint failed/.test(message)) {
+        text = '同じ値がもう入っています。この列には同じ値を 2 つ入れられません。';
+      } else if (/cannot start a transaction within a transaction/.test(message)) {
+        text = 'もう BEGIN しています。続きを実行するか、ROLLBACK; で取り消そう。';
+      } else if (/cannot (commit|rollback) - no transaction is active/.test(message)) {
+        text = 'トランザクションが始まっていません。先に BEGIN; を実行しよう。';
+      } else {
+        text = 'エラーが出ました。';
+      }
+      if (/[‘’“”；，（）　＝＊]/.test(sql)) {
+        text += '<br>全角の文字（’ ； ， （ ） ＝ ＊ や全角スペース）が混ざっているようです。SQL の記号は半角で書こう。';
+      }
+      return text + '<br>わからないときは、SQL とエラー文をそのまま AI に貼って聞いてみよう。' +
+        `<span class="raw">エラー文：${escapeHtml(message)}</span>`;
+    }
+
+    function run() {
+      const sqlText = $('sql').value.trim();
+      if (!sqlText) {
+        showMsg('info', 'SQL が空っぽです', 'ここに SQL を書いてから「実行」を押そう。');
+        return;
+      }
+      const m = MISSIONS[current];
+      const before = m.check.type === 'custom' ? m.check.probe() : null;
+      const changesBefore = count('SELECT total_changes()');
+      let results;
+      try {
+        results = db.exec(sqlText);
+      } catch (e) {
+        showMsg('err', 'エラーが出ました', friendlyError(e.message, sqlText));
+        return;
+      }
+      if (/^\s*BEGIN\b/im.test(sqlText)) inTransaction = true;
+      if (/^\s*(COMMIT|END|ROLLBACK)\b/im.test(sqlText)) {
+        if (/^\s*ROLLBACK\b/im.test(sqlText) && inTransaction) rolledBackInMission = true;
+        inTransaction = false;
+      }
+      const changed = count('SELECT total_changes()') - changesBefore;
+      if (changed > 0) setDirty(true);
+      renderData();
+
+      const last = results[results.length - 1];
+      const table = last ? `<div class="result"><div class="caption">結果：${last.values.length} 行</div>${renderTable(last)}</div>` : '';
+      const changedNote = changed > 0 ? `<p>${changed} 行を書きかえました。</p>` : '';
+
+      let verdict;
+      if (m.check.type === 'result') {
+        const answer = db.exec(m.answer).pop();
+        const got = last ? last.values.length : 0;
+        const want = answer ? answer.values.length : 0;
+        verdict = sameResult(last, answer, m.check.ordered, m.check.cols)
+          ? { status: 'ok', text: m.okText }
+          : { status: 'ng', text: (got === want
+              ? `行の数（${got} 行）は合っています。でも、出てきた列や並び順が少しちがうみたい。`
+              : `結果は ${got} 行でした。正解は ${want} 行です。`) + 'ヒントを見たり、AI に聞いたりしてみよう。' };
+      } else if (m.check.type === 'custom') {
+        verdict = m.check.judge(before, m.check.probe(), { rolledBack: rolledBackInMission });
+      } else {
+        verdict = { status: 'info', text: '実行しました。終わったら「確かめる」を押そう。' };
+      }
+      showVerdict(verdict, changedNote + table);
+    }
+
+    function showVerdict(verdict, extra = '') {
+      if (verdict.status === 'ok') {
+        markDone();
+        const m = MISSIONS[current];
+        const orm = m.orm ? '<p><button type="button" class="sub" id="ormBtn">ORM（Prisma・Drizzle）だとどう書く？</button></p>' : '';
+        $('feedback').innerHTML = `<div class="msg ok"><strong class="title">✓ できた！</strong>${verdict.text}${orm}${nextButton()}</div>${extra}`;
+        if (m.orm) $('ormBtn').addEventListener('click', showOrm);
+        wireNext();
+      } else if (verdict.status === 'info') {
+        $('feedback').innerHTML = `<div class="msg info"><strong class="title">いい調子！</strong>${verdict.text}</div>${extra}`;
+      } else {
+        $('feedback').innerHTML = `<div class="msg ng"><strong class="title">もう少し！</strong>${verdict.text}</div>${extra}`;
+      }
+    }
+
+    function observe() {
+      showVerdict(MISSIONS[current].check.judge());
+    }
+
+    function schemaText() {
+      const rows = db.exec("SELECT sql FROM sqlite_master WHERE type = 'table' ORDER BY rowid")[0]?.values ?? [];
+      return rows.map((r) => r[0] + ';').join('\n\n');
+    }
+
+    function contextText() {
+      const notes = Object.entries(TABLES).map(([name, t]) => `- ${name}（${t.label}）：${t.note}`).join('\n');
+      return [
+        'これから、データベース（SQL）の練習をします。あなたは私の練習相手です。次の前提を覚えておいてください。',
+        '',
+        '【練習の環境】',
+        '- ブラウザの中で動く SQLite（sql.js）を使っています。SQL は SQLite の書き方で答えてください。',
+        '- 練習用のデモページに SQL を貼り付けて実行します。',
+        '- 学校の架空のデータが入っています。',
+        '',
+        '【表（テーブル）】',
+        schemaText(),
+        '',
+        '【列の意味と、入っている値の例】',
+        notes,
+        '',
+        '【お願い】',
+        '- 私がやりたいことを日本語で伝えるので、それを実現する SQL を書いてください。',
+        '- SQL のそれぞれの部分が何をしているかを、中学生にも分かるように短く説明してください。',
+        '- 上にない表や列は使わないでください。',
+        '- あとで、同じことを ORM（Prisma・Drizzle）で書いてもらうことがあります。そのときは、列の名前は上の表と同じ（club_id など）にしてください。Prisma のモデル名は Club・Student・Test・PostalCode・User、Drizzle の表の変数名は表の名前と同じ（students など）にしてください。',
+        '',
+        '準備ができたら「準備OK」と答えて、どんな表があるかを一覧で教えてください。',
+      ].join('\n');
+    }
+
+    function fallbackPrompt(m) {
+      if (m.aiPrompt) return m.aiPrompt;
+      const body = m.body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      return `次のお題を実現する SQL を書いてください。\nお題：${m.title}\n${body}\nSQL のそれぞれの部分が何をしているかも説明してください。`;
+    }
+
+    // ブラウザによってはクリップボードの許可待ちで止まるので、一定時間で諦めて画面に表示する
+    async function copyText(text) {
+      try {
+        const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 1500));
+        await Promise.race([navigator.clipboard.writeText(text), timeout]);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    async function copyContext() {
+      const text = contextText();
+      const copied = await copyText(text);
+      $('contextBox').innerHTML = (copied
+        ? '<strong>コピーしました！</strong> AI の新しい会話に貼り付けて送ろう。送る文章は次のとおりです。'
+        : '<strong>自動でコピーできませんでした。</strong>次の文章を選んでコピーし、AI の新しい会話に送ろう。')
+        + `<pre>${escapeHtml(text)}</pre>`;
+      $('contextBox').classList.add('show');
+    }
+
+    function toggleFallback() {
+      const box = $('aiBox');
+      if (box.classList.contains('show')) {
+        box.classList.remove('show');
+        return;
+      }
+      const text = fallbackPrompt(MISSIONS[current]);
+      box.innerHTML = '<strong>AI への頼み方の例：</strong>STEP 0 で準備した会話に、この文章を送ってみよう。'
+        + `<pre>${escapeHtml(text)}</pre>`
+        + '<div class="copyrow"><button class="sub" id="fallbackCopy">この文章をコピー</button></div>'
+        + '<p>AI の会話を新しくしてしまった人は、先に STEP 0 の前提情報をもう一度送ろう。</p>';
+      box.classList.add('show');
+      $('fallbackCopy').addEventListener('click', async () => {
+        $('fallbackCopy').textContent = (await copyText(text)) ? 'コピーしました！' : 'コピーできませんでした。上の文章を選んでコピーしよう';
+      });
+    }
+
+    function isDark() {
+      const t = document.documentElement.dataset.theme;
+      if (t) return t === 'dark';
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+
+    function renderThemeBtn() {
+      $('themeBtn').textContent = isDark() ? '☀ ライト' : '🌙 ダーク';
+    }
+
+    function toggleTheme() {
+      const next = isDark() ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      storageSet(THEME_KEY, next);
+      renderThemeBtn();
+    }
+
+    function initTheme() {
+      const saved = storageGet(THEME_KEY);
+      if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+      renderThemeBtn();
+      $('themeBtn').addEventListener('click', toggleTheme);
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', renderThemeBtn);
+    }
+
+    async function init() {
+      initTheme();
+      try {
+        SQL = await initSqlJs({ locateFile: (f) => `https://cdn.jsdelivr.net/npm/sql.js@1.12.0/dist/${f}` });
+      } catch {
+        $('savePill').textContent = 'SQLite を読み込めませんでした。インターネット接続を確かめてください。';
+        return;
+      }
+      const saved = storageGet(DB_KEY);
+      try {
+        db = saved ? new SQL.Database(fromBase64(saved)) : freshDb();
+      } catch {
+        db = freshDb();
+      }
+      loadProgress();
+      setDirty(false);
+      renderData();
+      renderMission();
+
+      $('runBtn').addEventListener('click', run);
+      $('observeBtn').addEventListener('click', observe);
+      $('saveBtn').addEventListener('click', save);
+      $('resetBtn').addEventListener('click', resetData);
+      $('prevBtn').addEventListener('click', () => goTo(current - 1));
+      $('nextBtn').addEventListener('click', () => goTo(current + 1));
+      $('hintBtn').addEventListener('click', () => $('hintBox').classList.toggle('show'));
+      $('answerBtn').addEventListener('click', () => $('answerBox').classList.toggle('show'));
+      $('aiBtn').addEventListener('click', toggleFallback);
+      $('sql').addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); }
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>
